@@ -16,11 +16,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     update_device_configuration($mysqli, $_POST);
     
     // Publish new configuration to the device via MQTT
-    publish_configuration_to_device($device_id, $_POST);
+    $pushFailure = publish_configuration_to_device($device_id, $_POST);
     
     $mysqli->close();
 
-    header('Location: /');
+    if ($pushFailure) {
+        header('Location: /?config_push=failed&config_step=' . rawurlencode($pushFailure));
+    } else {
+        header('Location: /');
+    }
     exit;
 }
 
@@ -118,18 +122,24 @@ function publish_configuration_to_device($device_id, $postData) {
 	
 	
     
-    // Publish the rules via MQTT to the device
-    mqtt_publish("cmnd/{$mqtt_device_name}/rule1", $rule1);
-    mqtt_publish("cmnd/{$mqtt_device_name}/rule1", "1"); // Activates Rule 1
-    mqtt_publish("cmnd/{$mqtt_device_name}/rule2", $rule2);
-    mqtt_publish("cmnd/{$mqtt_device_name}/rule2", "1"); // Activates Rule 2
-	mqtt_publish("cmnd/{$mqtt_device_name}/rule3", $rule3);
-    mqtt_publish("cmnd/{$mqtt_device_name}/rule3", "1"); // Activates Rule 3
-    mqtt_publish("cmnd/{$mqtt_device_name}/restart", "1"); // Restarts Tasmota on the device
-	
-	// Combine Rule1 and Rule2 text and Insert a log entry indicating that the rules were updated
-    $rules_text = "Rule1: $rule1\nRule2: $rule2";
-    insert_device_log($device_id, 'Rules Updated', "The device rules were updated. Updated Rules:\n$rules_text");
+    $rules_text = "Rule1: $rule1\nRule2: $rule2\nRule3: $rule3";
+    $pushFailure = mqtt_push_rules_and_restart($mqtt_device_name, [
+        1 => $rule1,
+        2 => $rule2,
+        3 => $rule3,
+    ]);
+
+    if ($pushFailure === null) {
+        insert_device_log($device_id, 'Rules Updated', "The device rules were updated and confirmed ON.\n$rules_text");
+    } else {
+        insert_device_log(
+            $device_id,
+            'Rules Updated',
+            "The device configuration was saved in the database, but the plug did not confirm the update. Failed step: $pushFailure. The device was not restarted.\n$rules_text"
+        );
+    }
+
+    return $pushFailure;
 }
 
 

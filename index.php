@@ -18,6 +18,14 @@
 <!-- Render Table with Placeholders -->
 <div class="content-container">
     <h2>Device Management</h2>
+    <?php if (($_GET['config_push'] ?? '') === 'failed'): ?>
+        <p>The configuration was saved here, but the plug did not confirm the update<?php
+            $configStep = $_GET['config_step'] ?? '';
+            if ($configStep !== '') {
+                echo ' (' . htmlspecialchars($configStep) . ')';
+            }
+        ?>. The device was not restarted.</p>
+    <?php endif; ?>
     <table>
         <thead>
             <tr>
