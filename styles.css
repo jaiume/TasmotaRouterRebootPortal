@@ -101,7 +101,7 @@ a {
 
 .content-container {
     padding: var(--space-2);
-    max-width: 72rem;
+    max-width: 100%;
     margin-inline: auto;
 }
 
@@ -247,10 +247,23 @@ time {
     font-size: 0.875rem;
 }
 
+td.row-actions {
+    width: max-content;
+    white-space: nowrap;
+}
+
 .row-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
+    flex-wrap: nowrap;
+    gap: 4px;
+}
+
+.row-actions .button-quiet,
+.row-actions .button-danger {
+    min-height: 32px;
+    padding: 2px 8px;
+    font-size: 0.8125rem;
+    white-space: nowrap;
 }
 
 button,
