@@ -177,6 +177,12 @@
 		
 		if($mqtt_device_name) {
 			$device_id = get_device_id_by_mqtt_name($mqtt_device_name);
+
+			// A retained Offline last-will is replayed on every listener start.
+			// Do not create a device from that. Online still discovers a new plug.
+			if ($device_id === null && $msg === 'Offline') {
+				return;
+			}
 			
 			if ($device_id === null) {
 				// This is a new device, insert it into the database
