@@ -3,170 +3,253 @@
 	require_once 'db.php';
 	require_once 'mqtt.php';
 	require_once 'ieee_oui.php';
+
+	$page_title = 'Device management';
 	require_once 'header.php';
+
+	$mysqli = db_connect();
+	$result = $mysqli->query("SELECT * FROM devices");
+	$rows = [];
+	while ($row = $result->fetch_assoc()) {
+		$rows[] = $row;
+	}
+	$result->free();
+	$vendorByOui = [];
+	if (!empty($ieee_oui_enabled)) {
+		foreach ($rows as $row) {
+			$ap = $row['ap_bssid'] ?? '';
+			if ($ap === '') {
+				continue;
+			}
+			$normAp = normalize_ap_mac($ap);
+			if ($normAp === null) {
+				continue;
+			}
+			$oui = mac_to_oui($normAp);
+			if (!isset($vendorByOui[$oui])) {
+				$vendorByOui[$oui] = resolve_vendor_for_ap_mac($normAp);
+			}
+		}
+	}
+	$mysqli->close();
+
+	$configFailed = (($_GET['config_push'] ?? '') === 'failed');
+	$configStep = $_GET['config_step'] ?? '';
+	$successMessage = $_GET['success'] ?? '';
+	$errorMessage = $_GET['error'] ?? '';
 ?>
-
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="refresh" content="120"> <!-- Refresh the page every 2 minutes -->
-    <title>Device Management</title>
-</head>
-<body>
-<!-- Render Table with Placeholders -->
 <div class="content-container">
-    <h2>Device Management</h2>
-    <?php if (($_GET['config_push'] ?? '') === 'failed'): ?>
-        <p>The configuration was saved here, but the plug did not confirm the update<?php
-            $configStep = $_GET['config_step'] ?? '';
+    <div class="page-heading">
+        <h1>Device management</h1>
+        <div class="page-heading-meta">
+            <p id="status-updated">Waiting for status</p>
+            <a class="button-quiet" href="index.php">Reload</a>
+        </div>
+    </div>
+
+    <?php if ($configFailed): ?>
+        <p class="alert" role="alert">The configuration was saved here, but the plug did not confirm the update<?php
             if ($configStep !== '') {
                 echo ' (' . htmlspecialchars($configStep) . ')';
             }
         ?>. The device was not restarted.</p>
     <?php endif; ?>
-    <table>
-        <thead>
-            <tr>
-                <th>Friendly Name</th>
-                <th>LAN IP</th>
-                <th>Connectivity Status</th>
-                <th>Actions</th>
-			</tr>
-		</thead>
-        <tbody>
-            <?php
-				$mysqli = db_connect();
-				$result = $mysqli->query("SELECT * FROM devices");
-				$rows = [];
-				while ($row = $result->fetch_assoc()) {
-					$rows[] = $row;
-				}
-				$result->free();
-				$vendorByOui = [];
-				if (!empty($ieee_oui_enabled)) {
-					foreach ($rows as $row) {
-						$ap = $row['ap_bssid'] ?? '';
-						if ($ap === '') {
-							continue;
-						}
-						$normAp = normalize_ap_mac($ap);
-						if ($normAp === null) {
-							continue;
-						}
-						$oui = mac_to_oui($normAp);
-						if (!isset($vendorByOui[$oui])) {
-							$vendorByOui[$oui] = resolve_vendor_for_ap_mac($normAp);
-						}
-					}
-				}
-				foreach ($rows as $row) {
-					echo "<tr id='device-row-{$row['id']}'>";
-					echo "<td>" . htmlspecialchars($row['friendly_name']) . "</td>";
-					$lan_ip = $row['lan_ip'] ?? '';
-					$lan_display = ($lan_ip !== '') ? htmlspecialchars($lan_ip) : '—';
-					$vendorLine = '';
-					if (!empty($ieee_oui_enabled) && !empty($row['ap_bssid'])) {
-						$normBssid = normalize_ap_mac($row['ap_bssid']);
-						$v = ($normBssid !== null) ? ($vendorByOui[mac_to_oui($normBssid)] ?? null) : null;
-						if ($v !== null && $v !== '') {
-							$vendorLine = '<br><small class="ap-vendor-meta">' . htmlspecialchars($v) . '</small>';
-						}
-					}
-					echo "<td>{$lan_display}{$vendorLine}</td>";
-					if ($row['is_initialized'] == 0) {
-						echo "<td>Not Initialized</td>";
-						echo "<td>";
-						echo "<a href='update_configuration.php?id={$row['id']}'>Update Configuration</a> | ";
-						echo "<a href='#' onclick='confirmDelete({$row['id']})'>Delete</a>"; // Delete Action
-						echo "</td>";
-						} else {
-						echo "<td><span id='status-{$row['id']}'>Checking...</span> <span id='details-{$row['id']}'></span></td>";
-						echo "<td>";
-						echo "<a href='powercycle.php?id={$row['id']}'>Power Cycle</a> | ";
-						echo "<a href='update_configuration.php?id={$row['id']}'>Update Configuration</a> | ";
-						echo "<a href='change_device.php?id={$row['id']}'>Change Device</a> | ";
-						echo "<a href='view_logs.php?id={$row['id']}&timezone=" . urlencode(date_default_timezone_get()) . "'>View Logs</a> | ";
+    <?php if ($successMessage !== ''): ?>
+        <p class="alert alert-success" role="status"><?php echo htmlspecialchars($successMessage); ?></p>
+    <?php endif; ?>
+    <?php if ($errorMessage !== ''): ?>
+        <p class="alert" role="alert"><?php echo htmlspecialchars($errorMessage); ?></p>
+    <?php endif; ?>
 
-						echo "<a href='#' onclick='confirmDelete({$row['id']})'>Delete</a>"; // Delete Action
-						echo "</td>";
-					}
-					echo "</tr>";
-				}
-				$mysqli->close();
-			?>
-		</tbody>
-	</table>
+    <p id="status-summary" class="status-summary" role="status" aria-atomic="true"></p>
+
+    <?php if (empty($rows)): ?>
+        <p>No devices yet.</p>
+    <?php else: ?>
+    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="device-table-caption">
+        <table class="devices">
+            <caption id="device-table-caption">Devices</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Friendly name</th>
+                    <th scope="col">LAN IP</th>
+                    <th scope="col">Connectivity status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($rows as $row):
+                $id = (int) $row['id'];
+                $name = (string) $row['friendly_name'];
+                $lan_ip = $row['lan_ip'] ?? '';
+                $lan_display = ($lan_ip !== '') ? htmlspecialchars($lan_ip) : '—';
+                $vendorLine = '';
+                if (!empty($ieee_oui_enabled) && !empty($row['ap_bssid'])) {
+                    $normBssid = normalize_ap_mac($row['ap_bssid']);
+                    $v = ($normBssid !== null) ? ($vendorByOui[mac_to_oui($normBssid)] ?? null) : null;
+                    if ($v !== null && $v !== '') {
+                        $vendorLine = '<span class="ap-vendor-meta">' . htmlspecialchars($v) . '</span>';
+                    }
+                }
+                $nameAttr = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+            ?>
+                <tr id="device-row-<?php echo $id; ?>">
+                    <th scope="row"><?php echo htmlspecialchars($name); ?></th>
+                    <td class="numeric"><?php echo $lan_display; ?><?php echo $vendorLine; ?></td>
+                    <?php if ($row['is_initialized'] == 0): ?>
+                    <td><span class="status-pill status-unknown">Not initialized</span></td>
+                    <td class="row-actions">
+                        <a class="button-quiet" href="update_configuration.php?id=<?php echo $id; ?>">Update configuration</a>
+                        <button type="button" class="button-danger" data-action="delete" data-id="<?php echo $id; ?>" data-name="<?php echo $nameAttr; ?>">Delete</button>
+                    </td>
+                    <?php else: ?>
+                    <td data-status-id="<?php echo $id; ?>">
+                        <span class="status-pill status-checking">Checking</span>
+                        <span class="status-detail"></span>
+                    </td>
+                    <td class="row-actions">
+                        <button type="button" class="button-danger" data-action="powercycle" data-id="<?php echo $id; ?>" data-name="<?php echo $nameAttr; ?>">Power cycle</button>
+                        <a class="button-quiet" href="update_configuration.php?id=<?php echo $id; ?>">Update configuration</a>
+                        <a class="button-quiet" href="change_device.php?id=<?php echo $id; ?>">Change name</a>
+                        <a class="button-quiet" href="view_logs.php?id=<?php echo $id; ?>&amp;timezone=UTC">View logs</a>
+                        <button type="button" class="button-danger" data-action="delete" data-id="<?php echo $id; ?>" data-name="<?php echo $nameAttr; ?>">Delete</button>
+                    </td>
+                    <?php endif; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endif; ?>
 </div>
 
-<!-- JavaScript to Update Status -->
+<dialog id="confirm-action" aria-labelledby="confirm-title" closedby="any">
+    <h1 id="confirm-title"></h1>
+    <p id="confirm-body"></p>
+    <form method="POST" id="confirm-post" action="delete_device.php">
+        <input type="hidden" name="id" id="confirm-id" value="">
+        <div class="dialog-actions">
+            <button type="submit" formmethod="dialog" value="cancel" autofocus>Cancel</button>
+            <button type="submit" id="confirm-submit" class="button-danger">Delete</button>
+        </div>
+    </form>
+</dialog>
+
 <script>
-    var countdowns = {};
-	
-	function updateDeviceStatus() {
-		fetch('get_device_status.php')
-        .then(response => response.json())
-        .then(data => {
-            for (let id in data) {
-                let statusElem = document.getElementById('status-' + id);
-                let detailsElem = document.getElementById('details-' + id);
-				
-				if (!statusElem || !detailsElem) continue;
-				
-                countdowns[id] = data[id];
-				
-                if (countdowns[id] >= 0) {
-                    statusElem.textContent = 'Online';
-                    detailsElem.textContent = ''; // Clear details when online
-					} else {
-                    statusElem.textContent = 'Offline';
-                    let absoluteValue = Math.abs(countdowns[id]);
-                    let timeText = absoluteValue > 60
-					? `${Math.floor(absoluteValue / 60)}m ${absoluteValue % 60}s`
-					: `${absoluteValue}s`;
-                    detailsElem.textContent = `(${'Offline for'} : ${timeText})`; // Add brackets and details when offline
-				}
-			}
-		})
-        .catch(error => console.error('Error fetching device status:', error));
-	}
-	
-	function confirmDelete(deviceId) {
-    var userConfirmed = confirm("Are you sure you want to delete this device?\n\n" +
-                            "Deleting will remove device and logs.\n" +
-                            "Also Note: device will be immediately rediscovered if it is still sending MQTT messages.\n\n" +
-                            "This action cannot be undone.");
-    if (userConfirmed) {
-        window.location.href = 'delete_device.php?id=' + deviceId;
-    }
-}
-
-
-$(document).ready(function() {
     var timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-    // Update the links to view_logs.php with the timezone parameter
-    $('a[href^="view_logs.php"]').each(function() {
-        var href = $(this).attr('href');
-        href += '&timezone=' + encodeURIComponent(timezone);
-        $(this).attr('href', href);
+    document.querySelectorAll('a[href*="view_logs.php"]').forEach(function (link) {
+        var url = new URL(link.href, window.location.href);
+        url.searchParams.set('timezone', timezone);
+        link.href = url.pathname + url.search;
     });
-});
 
-	
-	
-	// Remove the updateCountdowns function and its setInterval if you only want to update when calling get_device_status.php
-	
-	// Update device status every 10 seconds
-	setInterval(updateDeviceStatus, 10000);
-	
-	// Initial status update
-	updateDeviceStatus();
-	
+    var dialog = document.getElementById('confirm-action');
+    var confirmTitle = document.getElementById('confirm-title');
+    var confirmBody = document.getElementById('confirm-body');
+    var confirmForm = document.getElementById('confirm-post');
+    var confirmId = document.getElementById('confirm-id');
+    var confirmSubmit = document.getElementById('confirm-submit');
+
+    document.querySelectorAll('[data-action]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var name = button.getAttribute('data-name');
+            confirmId.value = button.getAttribute('data-id');
+            if (button.getAttribute('data-action') === 'delete') {
+                confirmForm.action = 'delete_device.php';
+                confirmTitle.textContent = 'Delete ' + name + '?';
+                confirmBody.textContent = 'Deleting will remove the device and its logs. If the device is still sending MQTT messages, it will be rediscovered immediately. This action cannot be undone.';
+                confirmSubmit.textContent = 'Delete';
+            } else {
+                confirmForm.action = 'powercycle.php';
+                confirmTitle.textContent = 'Power cycle ' + name + '?';
+                confirmBody.textContent = 'The plug will turn off and back on.';
+                confirmSubmit.textContent = 'Power cycle';
+            }
+            dialog.showModal();
+        });
+    });
+
+    var updatedLabel = document.getElementById('status-updated');
+    var summary = document.getElementById('status-summary');
+    var lastUpdatedAt = 0;
+
+    function formatOffline(seconds) {
+        var absoluteValue = Math.abs(seconds);
+        if (absoluteValue > 60) {
+            return Math.floor(absoluteValue / 60) + 'm ' + (absoluteValue % 60) + 's';
+        }
+        return absoluteValue + 's';
+    }
+
+    function renderUpdatedLabel() {
+        if (!lastUpdatedAt) {
+            return;
+        }
+        var elapsed = Math.floor((Date.now() - lastUpdatedAt) / 1000);
+        updatedLabel.textContent = elapsed < 5 ? 'Updated just now' : 'Updated ' + elapsed + 's ago';
+    }
+
+    function updateDeviceStatus() {
+        fetch('get_device_status.php')
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('status');
+                }
+                return response.json();
+            })
+            .then(function (data) {
+                var online = 0;
+                var offline = 0;
+                var unknown = 0;
+                document.querySelectorAll('[data-status-id]').forEach(function (cell) {
+                    var id = cell.getAttribute('data-status-id');
+                    var pill = cell.querySelector('.status-pill');
+                    var detail = cell.querySelector('.status-detail');
+                    if (!Object.prototype.hasOwnProperty.call(data, id)) {
+                        unknown += 1;
+                        pill.className = 'status-pill status-unknown';
+                        pill.textContent = 'Unknown';
+                        detail.textContent = '';
+                        return;
+                    }
+                    var value = Number(data[id]);
+                    if (value >= 0) {
+                        online += 1;
+                        pill.className = 'status-pill status-online';
+                        pill.textContent = 'Online';
+                        detail.textContent = '';
+                    } else {
+                        offline += 1;
+                        pill.className = 'status-pill status-offline';
+                        pill.textContent = 'Offline';
+                        detail.textContent = 'Offline for ' + formatOffline(value);
+                    }
+                });
+                var message = online + ' online, ' + offline + ' offline';
+                if (unknown > 0) {
+                    message += ', ' + unknown + ' unknown';
+                }
+                summary.textContent = message;
+                lastUpdatedAt = Date.now();
+                renderUpdatedLabel();
+            })
+            .catch(function () {
+                lastUpdatedAt = 0;
+                updatedLabel.textContent = 'Status is stale';
+                summary.textContent = 'Status update failed';
+                document.querySelectorAll('.status-pill.status-checking').forEach(function (pill) {
+                    pill.className = 'status-pill status-unknown';
+                    pill.textContent = 'Unknown';
+                });
+            });
+    }
+
+    if (document.querySelector('[data-status-id]')) {
+        updateDeviceStatus();
+        setInterval(updateDeviceStatus, 10000);
+        setInterval(renderUpdatedLabel, 1000);
+    } else if (updatedLabel) {
+        updatedLabel.textContent = '';
+    }
 </script>
-</body>
-</html>
-
-
-
+<?php require_once 'footer.php'; ?>

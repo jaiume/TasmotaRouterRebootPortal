@@ -1,60 +1,58 @@
-<!DOCTYPE html>
-<html>
-	<head>
-		<title>Power Cycle Dashboard</title>
-		<link rel="stylesheet" href="styles.css">
-		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
-		<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-	</head>
-	<body>
-		<header>
-			<div class="logo">
-				<a href="/"> <!-- Added link to index.html -->
-					<img src="<?php echo $logo_filename; ?>" alt="Logo" class="logo">
-				</a> <!-- End of link -->
-			</div>
-			<nav>
-				<ul>
-					<li id="serviceIndicator">
-						<span id="serviceIcon"><!-- Icon will go here --></span>
-						<span id="serviceText"><!-- Text will go here --></span>
-						<a href="#" id="serviceButton" style="display:none;">
-							<!-- This will be displayed only when service is not installed -->
-						</a>
-					</li>
-				</ul>
-			</nav>
-		</header>
-		
-		<script>
-			$(document).ready(function() {
-				function updateServiceStatus() {
-    $.post('manage_service.php', { action: 'status' }, function(data) {
-        let status = data.status;
-        
-        if (status === 'Not Installed') {
-            window.location.href = 'setup.php';
-        } else {
-            let $serviceButton = $('#serviceButton');
-            let $serviceIcon = $('#serviceIcon');
-            let $serviceText = $('#serviceText');
-            $serviceButton.hide();
-            if (status === 'Active') {
-                $serviceIcon.html('<i class="fas fa-lightbulb"></i>');
-                $serviceText.text('Service is Running');
-            } else {
-                $serviceIcon.html('<i class="far fa-lightbulb"></i>');
-                $serviceText.text('Service is Not Running');
-            }
-        }
-    }, 'json');
+<?php
+if (!isset($page_title) || $page_title === '') {
+    $page_title = 'Power Cycle Dashboard';
 }
-
-				
-				
-				updateServiceStatus();
-			});
-		</script>
-	</body>
-</html>
-
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title><?php echo htmlspecialchars($page_title); ?></title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="app-bar">
+        <a class="logo-link" href="/">
+            <img src="<?php echo htmlspecialchars($logo_filename); ?>" alt="Home" class="logo">
+        </a>
+        <p class="service-status" id="serviceStatus">
+            <span id="serviceDot" class="status-dot" aria-hidden="true"></span>
+            <span id="serviceText">Checking service</span>
+        </p>
+    </header>
+    <script>
+        fetch('manage_service.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'action=status'
+        })
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error('status');
+            }
+            return response.json();
+        })
+        .then(function (data) {
+            var status = data.status;
+            var dot = document.getElementById('serviceDot');
+            var text = document.getElementById('serviceText');
+            if (status === 'Not Installed') {
+                window.location.href = 'setup.php';
+                return;
+            }
+            dot.hidden = false;
+            if (status === 'Active') {
+                dot.classList.add('is-running');
+                text.textContent = 'Service is running';
+            } else {
+                dot.classList.add('is-stopped');
+                text.textContent = 'Service is not running';
+            }
+        })
+        .catch(function () {
+            document.getElementById('serviceText').textContent = 'Service status unavailable';
+        });
+    </script>
+    <main>

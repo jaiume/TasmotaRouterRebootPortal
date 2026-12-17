@@ -3,7 +3,6 @@ require_once 'config.php';
 require_once 'db.php';
 require_once 'mqtt.php';
 require_once 'functions.php';
-require_once 'header.php';
 
 $device_id = $_GET['id'] ?? null;
 $device = $device_id ? fetch_device_by_id($device_id) : get_default_device_structure();
@@ -144,112 +143,135 @@ function publish_configuration_to_device($device_id, $postData) {
 
 
 
-$rule1_template_content = file_get_contents($rule1_template); // assuming $rule1_template is the file name
-$rule2_template_content = file_get_contents($rule2_template); // assuming $rule2_template is the file name
-$rule3_template_content = file_get_contents($rule3_template); // assuming $rule2_template is the file name
+$rule1_template_content = file_get_contents($rule1_template);
+$rule2_template_content = file_get_contents($rule2_template);
+$rule3_template_content = file_get_contents($rule3_template);
 
+$page_title = 'Update device configuration';
+require_once 'header.php';
 ?>
 
 <div class="content-container">
-    <h2>Update Device Configuration</h2>
-    <p><strong>Friendly Name: </strong><?php echo htmlspecialchars($device['friendly_name']); ?></p>
-    <p><strong>Tasmota Device Name: </strong><?php echo htmlspecialchars($device['mqtt_device_name']); ?></p>
+    <h1>Update device configuration</h1>
+    <p><strong>Friendly name: </strong><?php echo htmlspecialchars((string) ($device['friendly_name'] ?? '')); ?></p>
+    <p><strong>Tasmota device name: </strong><?php echo htmlspecialchars((string) ($device['mqtt_device_name'] ?? '')); ?></p>
     <form id="configForm" method="POST" action="update_configuration.php">
-        <input type="hidden" name="device_id" value="<?php echo $device_id; ?>">
-        
+        <input type="hidden" name="device_id" value="<?php echo htmlspecialchars((string) $device_id, ENT_QUOTES, 'UTF-8'); ?>">
+
         <div class="form-group">
-            <label for="boot_up_timer">Boot Up Timer:</label>
-            <input type="number" name="boot_up_timer" value="<?php echo $device['boot_up_timer']; ?>" required>
+            <label for="boot_up_timer">Boot up timer (seconds)</label>
+            <input type="number" id="boot_up_timer" name="boot_up_timer" min="0" step="1" value="<?php echo htmlspecialchars((string) $device['boot_up_timer'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="boot_up_timer-error" class="field-error" hidden></p>
         </div>
 
         <div class="form-group">
-            <label for="ongoing_test_timer">Ongoing Test Timer:</label>
-            <input type="number" name="ongoing_test_timer" value="<?php echo $device['ongoing_test_timer']; ?>" required>
+            <label for="ongoing_test_timer">Ongoing test timer (seconds)</label>
+            <input type="number" id="ongoing_test_timer" name="ongoing_test_timer" min="0" step="1" value="<?php echo htmlspecialchars((string) $device['ongoing_test_timer'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="ongoing_test_timer-error" class="field-error" hidden></p>
         </div>
 
         <div class="form-group">
-            <label for="failure_test_timer">Failure Test Timer:</label>
-            <input type="number" name="failure_test_timer" value="<?php echo $device['failure_test_timer']; ?>" required>
+            <label for="failure_test_timer">Failure test timer (seconds)</label>
+            <input type="number" id="failure_test_timer" name="failure_test_timer" min="0" step="1" value="<?php echo htmlspecialchars((string) $device['failure_test_timer'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="failure_test_timer-error" class="field-error" hidden></p>
         </div>
 
         <div class="form-group">
-            <label for="failure_threshold">Failure Threshold:</label>
-            <input type="number" name="failure_threshold" value="<?php echo $device['failure_threshold']; ?>" required>
+            <label for="failure_threshold">Failure threshold (count)</label>
+            <input type="number" id="failure_threshold" name="failure_threshold" min="0" step="1" value="<?php echo htmlspecialchars((string) $device['failure_threshold'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="failure_threshold-error" class="field-error" hidden></p>
         </div>
 
         <div class="form-group">
-            <label for="power_off_duration">Power Off Duration:</label>
-            <input type="number" name="power_off_duration" value="<?php echo $device['power_off_duration']/10; ?>" required>
+            <label for="power_off_duration">Power off duration (seconds)</label>
+            <input type="number" id="power_off_duration" name="power_off_duration" min="0" step="0.1" value="<?php echo htmlspecialchars((string) ($device['power_off_duration'] / 10), ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="power_off_duration-error" class="field-error" hidden></p>
         </div>
 
         <div class="form-group">
-            <label for="power_cycle_count">Power Cycle Count:</label>
-            <input type="number" name="power_cycle_count" value="<?php echo $device['power_cycle_count']; ?>" required>
+            <label for="power_cycle_count">Power cycle count</label>
+            <input type="number" id="power_cycle_count" name="power_cycle_count" min="0" step="1" value="<?php echo htmlspecialchars((string) $device['power_cycle_count'], ENT_QUOTES, 'UTF-8'); ?>" required>
+            <p id="power_cycle_count-error" class="field-error" hidden></p>
         </div>
-		
-		<div class="form-group">
 
-    <input type="hidden" name="heartbeat" value="<?php echo $heartbeat; ?>" required>
-</div>	
+        <input type="hidden" name="heartbeat" value="<?php echo htmlspecialchars((string) $heartbeat, ENT_QUOTES, 'UTF-8'); ?>">
 
-        <button type="submit">Update Configuration<br> (Will Push New Rules to Device and Reboot Tasmota)</button>
+        <p id="reboot-warning">Saving pushes the new rules to the device and reboots it.</p>
+        <button type="submit" class="button-primary">Save and reboot device</button>
     </form>
-    <div id="rulePreview">
-        <h3>Rule Preview</h3>
-		Rule 1 <br>
+    <details id="rulePreview">
+        <summary>Rule preview</summary>
+        <h2>Rule 1</h2>
         <pre id="rule1Preview"></pre>
-		Rule 2 <br>
+        <h2>Rule 2</h2>
         <pre id="rule2Preview"></pre>
-		Rule 3 <br>
-		<pre id="rule3Preview"></pre>
-    </div>
+        <h2>Rule 3</h2>
+        <pre id="rule3Preview"></pre>
+    </details>
 </div>
-
-<style>
-    .form-group {
-        margin-bottom: 1em;
-    }
-</style>
 
 <script>
     var rule1Template = <?php echo json_encode($rule1_template_content); ?>;
     var rule2Template = <?php echo json_encode($rule2_template_content); ?>;
-	var rule3Template = <?php echo json_encode($rule3_template_content); ?>;
-    
-    function updateRulePreview() {
-    var form = document.getElementById('configForm');
-    
-    var boot_up_timer = form.elements['boot_up_timer'].value;
-    var ongoing_test_timer = form.elements['ongoing_test_timer'].value;
-    var failure_test_timer = form.elements['failure_test_timer'].value;
-    var failure_threshold = form.elements['failure_threshold'].value;
-    var power_off_duration = form.elements['power_off_duration'].value * 10;
-    var power_cycle_count = form.elements['power_cycle_count'].value;
-	var heartbeat = form.elements['heartbeat'].value;
-    
-    var rule1 = rule1Template
-        .split('{boot_up_timer}').join(boot_up_timer)
-        .split('{ongoing_test_timer}').join(ongoing_test_timer)
-        .split('{failure_test_timer}').join(failure_test_timer)
-        .split('{failure_threshold}').join(failure_threshold)
-        .split('{power_off_duration}').join(power_off_duration)
-        .split('{power_cycle_count}').join(power_cycle_count);
-    
-    var rule2 = rule2Template.split('{power_off_duration}').join(power_off_duration);
-	
-	var rule3 = rule3Template.split('{heartbeat}').join(heartbeat);
-    
-    document.getElementById('rule1Preview').textContent = rule1;
-    document.getElementById('rule2Preview').textContent = rule2;
-	document.getElementById('rule3Preview').textContent = rule3;
-	
-}
+    var rule3Template = <?php echo json_encode($rule3_template_content); ?>;
 
-    
-    document.getElementById('configForm').addEventListener('input', updateRulePreview);
-    
-    // Initialize rule preview on page load
-    document.addEventListener('DOMContentLoaded', updateRulePreview);
+    function updateRulePreview() {
+        var form = document.getElementById('configForm');
+        var boot_up_timer = form.elements['boot_up_timer'].value;
+        var ongoing_test_timer = form.elements['ongoing_test_timer'].value;
+        var failure_test_timer = form.elements['failure_test_timer'].value;
+        var failure_threshold = form.elements['failure_threshold'].value;
+        var power_off_duration = form.elements['power_off_duration'].value * 10;
+        var power_cycle_count = form.elements['power_cycle_count'].value;
+        var heartbeat = form.elements['heartbeat'].value;
+
+        var rule1 = rule1Template
+            .split('{boot_up_timer}').join(boot_up_timer)
+            .split('{ongoing_test_timer}').join(ongoing_test_timer)
+            .split('{failure_test_timer}').join(failure_test_timer)
+            .split('{failure_threshold}').join(failure_threshold)
+            .split('{power_off_duration}').join(power_off_duration)
+            .split('{power_cycle_count}').join(power_cycle_count);
+
+        var rule2 = rule2Template.split('{power_off_duration}').join(power_off_duration);
+        var rule3 = rule3Template.split('{heartbeat}').join(heartbeat);
+
+        document.getElementById('rule1Preview').textContent = rule1;
+        document.getElementById('rule2Preview').textContent = rule2;
+        document.getElementById('rule3Preview').textContent = rule3;
+    }
+
+    var configForm = document.getElementById('configForm');
+    configForm.addEventListener('input', updateRulePreview);
+    updateRulePreview();
+
+    configForm.addEventListener('invalid', function (event) {
+        var field = event.target;
+        var error = document.getElementById(field.id + '-error');
+        if (!error) {
+            return;
+        }
+        error.hidden = false;
+        error.textContent = field.validationMessage;
+        field.setAttribute('aria-describedby', error.id);
+    }, true);
+
+    configForm.addEventListener('input', function (event) {
+        var field = event.target;
+        var error = document.getElementById(field.id + '-error');
+        if (error && field.validity.valid) {
+            error.hidden = true;
+            error.textContent = '';
+        }
+    });
+
+    configForm.addEventListener('submit', function () {
+        var button = configForm.querySelector('[type="submit"]');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.textContent = 'Saving';
+    });
 </script>
+<?php require_once 'footer.php'; ?>
 
 

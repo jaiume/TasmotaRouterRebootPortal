@@ -56,7 +56,9 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<meta charset="UTF-8">
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="color-scheme" content="light dark">
 		<title>Setup</title>
 		<link rel="stylesheet" href="styles.css">
 	</head>
@@ -74,8 +76,8 @@
 				<li>Service Running: <?= $isServiceRunning ? $checkIcon : $crossIcon ?></li>
 			</ul>
 				
-			<a href="setup.php" class="button-style">Check Again</a>
-			<a href="index.php" class="button-style">Close</a>
+			<a href="setup.php" class="button-primary">Check again</a>
+			<a href="index.php" class="button-quiet">Close</a>
 		</div>
 	</body>
 </html>
