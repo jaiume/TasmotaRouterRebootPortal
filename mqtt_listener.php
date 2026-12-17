@@ -16,11 +16,13 @@
 	$mqtt->subscribe($topics, 0);
 	
 	$nextCheckTime = time() + ($heartbeat*2);
+	write_listener_status();
 	
 	while ($mqtt->proc()) {
 		// Check the device status every 30 seconds
 		if (time() >= $nextCheckTime) { 
 			checkDevicesStatus($allowance);
+			write_listener_status();
 			$nextCheckTime = time() + ($heartbeat*2);
 		}
 	}

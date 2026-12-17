@@ -1,5 +1,6 @@
 <?php
 	require_once 'config.php';
+	require_once 'functions.php';
 	
 	
 	
@@ -13,24 +14,7 @@
 	
 	    switch($action) {
         case 'status':
-            // Execute the command to check the service status
-            exec("systemctl is-active $service_name.service", $output, $return_var);
-            
-            // Initialize status as "Not Installed" by default
-            $status = "Not Installed";
-            
-            // Check if the command was successful
-            if($return_var == 0) {
-                switch($output[0]) {
-                    case "active":
-                        $status = "Active";
-                        break;
-                    case "inactive":
-                        $status = "InActive";
-                        break;
-                }
-            }
-            echo json_encode(['status' => $status]);
+            echo json_encode(['status' => read_listener_status()]);
             exit;
 		
 		case 'generate':

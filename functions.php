@@ -118,3 +118,39 @@ function update_last_seen($device_id) {
     $stmt->close();
 }
 
+function listener_status_path() {
+    global $listener_status_file;
+    if (!empty($listener_status_file)) {
+        return $listener_status_file;
+    }
+    return '/tmp/powercycle_mqtt_listener.status';
+}
+
+function listener_status_max_age() {
+    global $listener_status_max_age;
+    if (!empty($listener_status_max_age)) {
+        return (int) $listener_status_max_age;
+    }
+    return 150;
+}
+
+function write_listener_status() {
+    $path = listener_status_path();
+    if (@file_put_contents($path, (string) time(), LOCK_EX) === false) {
+        return;
+    }
+    @chmod($path, 0644);
+}
+
+function read_listener_status() {
+    $raw = @file_get_contents(listener_status_path());
+    if ($raw === false || !is_numeric(trim($raw))) {
+        return 'InActive';
+    }
+    $age = time() - (int) trim($raw);
+    if ($age >= 0 && $age <= listener_status_max_age()) {
+        return 'Active';
+    }
+    return 'InActive';
+}
+
