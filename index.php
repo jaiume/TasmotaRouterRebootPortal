@@ -128,6 +128,15 @@
     <p id="confirm-body"></p>
     <form method="POST" id="confirm-post" action="delete_device.php">
         <input type="hidden" name="id" id="confirm-id" value="">
+        <div id="confirm-phrase" hidden>
+            <p>Copy the device name and paste it below.</p>
+            <div class="confirm-phrase-row">
+                <code id="confirm-phrase-text" tabindex="0"></code>
+                <button type="button" id="confirm-copy">Copy</button>
+            </div>
+            <label for="confirm-phrase-input">Device name</label>
+            <input type="text" name="confirm_name" id="confirm-phrase-input" autocomplete="off" spellcheck="false" disabled>
+        </div>
         <div class="dialog-actions">
             <button type="submit" formmethod="dialog" value="cancel" autofocus>Cancel</button>
             <button type="submit" id="confirm-submit" class="button-danger">Delete</button>
@@ -149,21 +158,67 @@
     var confirmForm = document.getElementById('confirm-post');
     var confirmId = document.getElementById('confirm-id');
     var confirmSubmit = document.getElementById('confirm-submit');
+    var confirmPhrase = document.getElementById('confirm-phrase');
+    var confirmPhraseText = document.getElementById('confirm-phrase-text');
+    var confirmPhraseInput = document.getElementById('confirm-phrase-input');
+    var confirmCopy = document.getElementById('confirm-copy');
+    var expectedName = '';
+
+    function powerCycleReady() {
+        return confirmPhrase.hidden || confirmPhraseInput.value.trim() === expectedName;
+    }
+
+    function refreshPowerCycleSubmit() {
+        if (!confirmPhrase.hidden) {
+            confirmSubmit.disabled = !powerCycleReady();
+        }
+    }
+
+    confirmPhraseInput.addEventListener('input', refreshPowerCycleSubmit);
+    confirmCopy.addEventListener('click', function () {
+        var done = function () {
+            confirmCopy.textContent = 'Copied';
+            confirmPhraseInput.focus();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(expectedName).then(done).catch(function () {
+                confirmPhraseText.focus();
+            });
+            return;
+        }
+        confirmPhraseText.focus();
+    });
+    confirmForm.addEventListener('submit', function (event) {
+        if (!confirmPhrase.hidden && !powerCycleReady()) {
+            event.preventDefault();
+        }
+    });
 
     document.querySelectorAll('[data-action]').forEach(function (button) {
         button.addEventListener('click', function () {
             var name = button.getAttribute('data-name');
             confirmId.value = button.getAttribute('data-id');
+            confirmPhraseInput.value = '';
+            confirmCopy.textContent = 'Copy';
             if (button.getAttribute('data-action') === 'delete') {
                 confirmForm.action = 'delete_device.php';
                 confirmTitle.textContent = 'Delete ' + name + '?';
                 confirmBody.textContent = 'Deleting will remove the device and its logs. If the device is still sending MQTT messages, it will be rediscovered immediately. This action cannot be undone.';
                 confirmSubmit.textContent = 'Delete';
+                confirmSubmit.disabled = false;
+                confirmPhrase.hidden = true;
+                confirmPhraseInput.disabled = true;
+                expectedName = '';
             } else {
                 confirmForm.action = 'powercycle.php';
                 confirmTitle.textContent = 'Power cycle ' + name + '?';
-                confirmBody.textContent = 'The plug will turn off and back on.';
+                confirmBody.textContent = 'The plug will turn off and back on. Paste the device name to continue.';
                 confirmSubmit.textContent = 'Power cycle';
+                confirmPhrase.hidden = false;
+                confirmPhraseInput.disabled = false;
+                confirmPhraseText.textContent = name;
+                expectedName = name;
+                refreshPowerCycleSubmit();
             }
             dialog.showModal();
         });

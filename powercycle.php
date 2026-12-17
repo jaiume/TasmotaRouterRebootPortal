@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $device_id = $_POST['id'] ?? null;
+$confirmName = trim($_POST['confirm_name'] ?? '');
 
 if (!$device_id) {
     header('Location: index.php?error=' . rawurlencode('No device ID provided'));
@@ -25,6 +26,13 @@ if ($stmt->execute()) {
     $result = $stmt->get_result();
     if ($device = $result->fetch_assoc()) {
         $found = true;
+        $friendlyName = trim($device['friendly_name'] ?? '');
+        if ($friendlyName === '' || $confirmName !== $friendlyName) {
+            $stmt->close();
+            $mysqli->close();
+            header('Location: index.php?error=' . rawurlencode('Paste the device name to power cycle'));
+            exit;
+        }
         $mqtt_device_name = $device['mqtt_device_name'];
         $topic = "cmnd/{$mqtt_device_name}/event";
         $payload = "PowerCycle";

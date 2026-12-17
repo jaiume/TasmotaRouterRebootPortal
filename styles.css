@@ -476,6 +476,30 @@ dialog h1 {
     margin-top: var(--space-3);
 }
 
+.confirm-phrase-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-bottom: var(--space-2);
+}
+
+.confirm-phrase-row code {
+    flex: 1;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--border);
+    background: var(--canvas);
+    font-family: ui-monospace, "Cascadia Code", monospace;
+}
+
+#confirm-phrase label {
+    display: block;
+    margin-bottom: var(--space-1);
+}
+
+#confirm-phrase-input {
+    inline-size: 100%;
+}
+
 .admin-login {
     display: flex;
     justify-content: center;
